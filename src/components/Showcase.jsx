@@ -1,14 +1,12 @@
-// Most popular: a pinned, scroll-driven top-3 showcase. Scrolling through the section steps 01 → 02 → 03:
-// the color flood cross-fades, the rank odometer rolls, giant marquee words drift with scroll, garnishes parallax,
-// and the interactive 3D model pops into the next treat (drag to spin, tap for sprinkles). The rail at the bottom
-// shows progress and jumps to a slot. Names stay "Owner to confirm" until TOP3 is filled in data.js.
+// Most popular: a top-3 showcase that scrolls like any other section (no pin, no scroll hijack).
+// The rail tabs, arrow keys or a horizontal swipe step 01 → 02 → 03: the color flood cross-fades, the rank
+// odometer rolls and the interactive 3D model pops into the next treat (drag to spin, tap for sprinkles).
+// Giant marquee words and garnishes still drift gently with native scroll as the section passes by. Names stay "Owner to confirm" until TOP3 is filled in data.js.
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { TOP3, TBC } from "../data.js";
 import { Icon } from "../ui.jsx";
-import { scrollToTarget } from "../scroll.js";
 
 const TreatStage = lazy(() => import("../three/Treats.jsx"));
-const SEG = 80; // svh of scroll per slot after the first
 
 /* ---- decorative garnishes (pure SVG, aria-hidden) ---- */
 const Cherry = ({ s = 60 }) => (
@@ -40,19 +38,15 @@ export default function Showcase() {
   const [narrow] = useState(() => window.matchMedia("(max-width: 767px)").matches);
   const dark = s.fg === "#1A1A1A";
 
-  // scroll → progress (CSS vars, no re-render) + active slot (state, only when it changes)
+  // native scroll → --p (0 as the section enters, 1 as it leaves) for the word drift and garnish parallax
   useEffect(() => {
-    let raf = 0, last = -1;
+    let raf = 0;
     const update = () => {
       raf = 0;
       const el = sec.current, box = pin.current; if (!el || !box) return;
       const r = el.getBoundingClientRect();
-      const span = Math.max(1, el.offsetHeight - window.innerHeight);
-      const p = Math.min(1, Math.max(0, -r.top / span));
-      const f = p * TOP3.length, i = Math.min(TOP3.length - 1, Math.floor(f));
+      const p = Math.min(1, Math.max(0, (window.innerHeight - r.top) / (window.innerHeight + r.height)));
       box.style.setProperty("--p", p.toFixed(4));
-      TOP3.forEach((_, k) => box.style.setProperty(`--f${k}`, String(Math.min(1, Math.max(0, f - k)))));
-      if (i !== last) { last = i; setIdx(i); }
     };
     const on = () => { if (!raf) raf = requestAnimationFrame(update); };
     update();
@@ -61,23 +55,32 @@ export default function Showcase() {
     return () => { window.removeEventListener("scroll", on); window.removeEventListener("resize", on); cancelAnimationFrame(raf); };
   }, []);
 
-  const jump = (k) => {
-    const el = sec.current; if (!el) return;
-    const span = el.offsetHeight - window.innerHeight;
-    const top = el.getBoundingClientRect().top + window.scrollY;
-    scrollToTarget(top + span * ((k + 0.5) / TOP3.length), 0);
-  };
+  // horizontal swipe on touch/pen steps the slots; vertical scrolling stays native (touch-action: pan-y)
+  const swipe = useRef(null);
+  useEffect(() => {
+    const el = pin.current; if (!el) return;
+    const down = (e) => { if (e.pointerType !== "mouse" && !e.target.closest?.(".treat-stage")) swipe.current = { x: e.clientX, y: e.clientY }; };
+    const up = (e) => {
+      const st = swipe.current; swipe.current = null; if (!st) return;
+      const dx = e.clientX - st.x, dy = e.clientY - st.y;
+      if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.3) setIdx((n) => Math.min(TOP3.length - 1, Math.max(0, n + (dx < 0 ? 1 : -1))));
+    };
+    const cancel = () => { swipe.current = null; };
+    el.addEventListener("pointerdown", down); el.addEventListener("pointerup", up); el.addEventListener("pointercancel", cancel);
+    return () => { el.removeEventListener("pointerdown", down); el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", cancel); };
+  }, []);
+
+  const jump = (k) => setIdx(Math.min(TOP3.length - 1, Math.max(0, k)));
   const onKey = (e) => {
     if (e.target.closest?.(".treat-stage")) return; // arrows spin the model there
-    if (e.key === "ArrowRight") { e.preventDefault(); jump(Math.min(TOP3.length - 1, idx + 1)); }
-    else if (e.key === "ArrowLeft") { e.preventDefault(); jump(Math.max(0, idx - 1)); }
+    if (e.key === "ArrowRight") { e.preventDefault(); jump(idx + 1); }
+    else if (e.key === "ArrowLeft") { e.preventDefault(); jump(idx - 1); }
   };
 
   return (
-    <section ref={sec} id="popular" aria-label="Most popular, top 3" onKeyDown={onKey} className="sc relative"
-      style={{ height: `calc(100svh + ${SEG * (TOP3.length - 1)}svh)` }}>
-      <div ref={pin} className="sc-pin sticky top-0 isolate h-[100svh] overflow-hidden"
-        style={{ color: s.fg, "--fg": s.fg, "--flood": s.flood, "--glow": s.glow }}>
+    <section ref={sec} id="popular" aria-label="Most popular, top 3" onKeyDown={onKey} className="sc relative">
+      <div ref={pin} className="sc-pin relative isolate h-[max(100svh,640px)] overflow-hidden"
+        style={{ touchAction: "pan-y", color: s.fg, "--fg": s.fg, "--flood": s.flood, "--glow": s.glow }}>
         {TOP3.map((x, k) => (
           <div key={x.n} aria-hidden="true" className="sc-flood absolute inset-0 -z-10" style={{ opacity: k === idx ? 1 : 0,
             background: `radial-gradient(120% 95% at 60% 50%, ${x.flood} 40%, ${x.glow} 130%)`, boxShadow: `inset 0 0 180px 40px ${x.glow}88` }} />
@@ -148,7 +151,7 @@ export default function Showcase() {
             {TOP3.map((x, k) => (
               <button key={x.n} type="button" role="tab" aria-selected={k === idx} aria-label={`Favorite ${x.n}`} onClick={() => jump(k)}
                 className={`sc-slot ${k === idx ? "is-on" : ""}`}>
-                <span className="sc-fill" style={{ transform: `scaleX(var(--f${k}, 0))` }} aria-hidden="true" />
+                <span className="sc-fill" style={{ transform: `scaleX(${k === idx ? 1 : 0})` }} aria-hidden="true" />
                 <span className="relative flex items-center gap-2">
                   <span className="sc-dot" style={{ background: x.flood }} aria-hidden="true" />
                   <span className="font-display text-[18px] font-bold tabular-nums md:text-[22px]">{x.n}</span>

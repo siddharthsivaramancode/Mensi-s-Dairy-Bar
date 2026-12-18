@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
-import { SHOP } from "./data.js";
-import { initSmoothScroll, scrollToTarget } from "./scroll.js";
+import { SHOP, DIRECTIONS } from "./data.js";
 import { useToast, phoneClick, useReveal, Icon } from "./ui.jsx";
 import Hero from "./components/Hero.jsx";
 import Showcase from "./components/Showcase.jsx";
@@ -44,22 +43,6 @@ function Marquee() {
 export default function App() {
   const msg = useToast();
   useReveal();
-  useEffect(() => initSmoothScroll(), []);
-  // in-page anchors glide with the inertia scroll
-  useEffect(() => {
-    const on = (e) => {
-      const a = e.target.closest?.('a[href^="#"]');
-      if (!a || e.defaultPrevented) return;
-      const id = a.getAttribute("href").slice(1);
-      const el = id === "top" ? 0 : document.getElementById(id);
-      if (el === null) return;
-      e.preventDefault();
-      scrollToTarget(el);
-      history.replaceState(null, "", "#" + id);
-    };
-    document.addEventListener("click", on);
-    return () => document.removeEventListener("click", on);
-  }, []);
 
   return (
     <>
@@ -78,6 +61,12 @@ export default function App() {
         <Gallery />
       </main>
       <Footer />
+      <nav className="mbar" aria-label="Quick actions">
+        <a href={`tel:${SHOP.tel}`} onClick={phoneClick} className="mbar-main">{Icon.phone}Call</a>
+        <a href={DIRECTIONS} target="_blank" rel="noopener noreferrer">{Icon.pin}Directions</a>
+        <a href="#menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M5 5h14M5 12h14M5 19h10" /></svg>Menu</a>
+        <a href="#visit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></svg>Visit</a>
+      </nav>
       <div className="grain" aria-hidden="true" />
       {msg && <div className="toast" role="status">{msg}</div>}
     </>
